@@ -40,6 +40,65 @@ let terrainHeight = (x, z) => {
 let yaw = -.37, pitch = .88, zoom = 1, mode = 'orbit', night = false;
 let elapsed = 0, playing = false, previousFrame = 0, dirty = true;
 let terrain = [], displayRoute = [];
+let mapGround = false, showBuildings = true, measuredTerrain = false;
+let groundColors = [], mapLines = [], buildingGeometry = [];
+const mapPalette = {
+  land: [211, 217, 180], residential: [215, 205, 182],
+  grass: [176, 199, 144], forest: [118, 163, 123], water: [113, 174, 197],
+};
+
+function updateTerrainStatus() {
+  $('terrainStatus').textContent = (mapGround ? 'OpenStreetMap ground' : 'Snow ground') +
+    (measuredTerrain ? ' · Mapzen elevation' : ' · GPX terrain approximation');
+}
+
+function pointInPolygon(x, z, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [ax, az] = polygon[i], [bx, bz] = polygon[j];
+    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+function prepareMapGeometry() {
+  const covers = osmData.areas.map(([type, points]) => {
+    const polygon = points.map(toLocal);
+    const xs = polygon.map(p => p[0]), zs = polygon.map(p => p[1]);
+    return {type, polygon, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...zs), bottom: Math.max(...zs)};
+  });
+  const step = span / gridSize;
+  groundColors = terrain.slice(0, -1).map(row => row.slice(0, -1).map(([x, z]) => {
+    x += step;
+    z += step;
+    const match = covers.findLast(shape => x >= shape.left && x <= shape.right &&
+      z >= shape.top && z <= shape.bottom && pointInPolygon(x, z, shape.polygon));
+    return mapPalette[match?.type ?? 'land'];
+  }));
+  mapLines = osmData.lines.map(([type, points]) => {
+    const vertices = [];
+    const local = points.map(toLocal);
+    for (let i = 1; i < local.length; i++) {
+      const [x, z] = local[i - 1], [xx, zz] = local[i];
+      const count = Math.max(1, Math.ceil(Math.hypot(xx - x, zz - z) / 22));
+      for (let j = 0; j < count; j++) {
+        const a = x + (xx - x) * j / count, b = z + (zz - z) * j / count;
+        vertices.push([a, b, terrainHeight(a, b) + 2]);
+      }
+    }
+    const [x, z] = local.at(-1);
+    vertices.push([x, z, terrainHeight(x, z) + 2]);
+    return [type, vertices];
+  });
+  buildingGeometry = osmData.buildings.map(([height, points]) => {
+    const footprint = points.map(toLocal);
+    const base = footprint.map(([x, z]) => [x, z, terrainHeight(x, z)]);
+    const roofHeight = Math.max(...base.map(point => point[2])) + height;
+    const roof = base.map(([x, z]) => [x, z, roofHeight]);
+    return {base, roof};
+  });
+}
+
 const raceSeconds = 12 * 3600;
 const lapCount = 10;
 
@@ -95,8 +154,9 @@ async function loadTerrain() {
     const b = heightAt(i + 1, j) ?? a, c = heightAt(i, j + 1) ?? a, d = heightAt(i + 1, j + 1) ?? a;
     return (a + (b - a) * (u - i)) * (1 - (v - j)) + (c + (d - c) * (u - i)) * (v - j);
   };
+  measuredTerrain = true;
   buildTerrain();
-  $('terrainStatus').textContent = 'Snow render · Mapzen elevation';
+  updateTerrainStatus();
 }
 
 function buildTerrain() {
@@ -117,6 +177,7 @@ function buildTerrain() {
   }
   const [x, z] = route.at(-1);
   displayRoute.push([x, z, terrainHeight(x, z) + 10]);
+  prepareMapGeometry();
   dirty = true;
 }
 function resize(frameCanvas, context) {
@@ -178,20 +239,23 @@ function drawTerrain(position) {
       const south = terrain[r + 1][c][2] - height;
       const light = clamp(.89 + (east + south * .63) / 115, .50, .99);
       const depth = corners.reduce((sum, p) => sum + p[2], 0) / 4;
-      faces.push({depth, corners, light});
+      faces.push({depth, corners, light, ground: groundColors[r][c]});
     }
   }
   faces.sort((a, b) => a.depth - b.depth);
   ctx.lineWidth = .65;
-  for (const {corners, light} of faces) {
+  for (const {corners, light, ground} of faces) {
     ctx.beginPath();
     for (const [x, y] of corners) ctx.lineTo(x, y);
     ctx.closePath();
-    const base = night ? [76, 105, 139] : [238, 246, 255];
+    const base = mapGround ? (night ? ground.map(value => value * .48) : ground) :
+      night ? [76, 105, 139] : [238, 246, 255];
     ctx.strokeStyle = ctx.fillStyle = 'rgb(' + base.map(value => Math.round(value * light)).join(',') + ')';
     ctx.fill();
     ctx.stroke();
   }
+  if (mapGround) drawMapLines(project, scale);
+  if (showBuildings) drawBuildings(project, w, h);
   const path = displayRoute.map(project);
   ctx.beginPath();
   path.forEach(([x, y]) => ctx.lineTo(x, y));
@@ -221,6 +285,60 @@ function drawTerrain(position) {
     ctx.fillRect(labelX, sy - 27, labelWidth, 24);
     ctx.fillStyle = '#fff';
     ctx.fillText(label, labelX + 10, sy - 10);
+  }
+}
+
+function drawMapLines(project, scale) {
+  const styles = {
+    water: ['#579bbd', 5], path: ['#9b7955', 2.8],
+    street: ['#fcf9e9', 5], main: ['#eac081', 8],
+  };
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.globalAlpha = night ? .50 : .95;
+  for (const [type, points] of mapLines) {
+    const [color, width] = styles[type];
+    ctx.beginPath();
+    for (const point of points) {
+      const [x, y] = project(point);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineWidth = clamp(width * scale, .55, 5);
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBuildings(project, width, height) {
+  const faces = [];
+  const colors = night ? ['#46556b', '#657285', '#9dacc1'] :
+    ['#78808a', '#b6a99b', mapGround ? '#a26550' : '#f1f3f5'];
+  const push = (corners, color) => {
+    const depth = corners.reduce((sum, point) => sum + point[2], 0) / corners.length;
+    faces.push({corners, color, depth});
+  };
+  for (const building of buildingGeometry) {
+    const roof = building.roof.map(project);
+    if (roof.every(([x]) => x < 0) || roof.every(([x]) => x > width) ||
+        roof.every(([, y]) => y < 0) || roof.every(([, y]) => y > height)) continue;
+    const base = building.base.map(project);
+    for (let i = 0; i < roof.length; i++) {
+      const j = (i + 1) % roof.length;
+      push([base[i], base[j], roof[j], roof[i]], colors[Number(roof[i][0] > roof[j][0])]);
+    }
+    push(roof, colors[2]);
+  }
+  faces.sort((a, b) => a.depth - b.depth);
+  ctx.strokeStyle = night ? '#222d3a' : '#756e69';
+  ctx.lineWidth = .4;
+  for (const {corners, color} of faces) {
+    ctx.beginPath();
+    for (const [x, y] of corners) ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.stroke();
   }
 }
 
@@ -294,6 +412,17 @@ $('night').onclick = () => {
   $('night').setAttribute('aria-pressed', night);
   dirty = true;
 };
+$('ground').onclick = () => {
+  mapGround = !mapGround;
+  $('ground').setAttribute('aria-pressed', mapGround);
+  updateTerrainStatus();
+  dirty = true;
+};
+$('buildings').onclick = () => {
+  showBuildings = !showBuildings;
+  $('buildings').setAttribute('aria-pressed', showBuildings);
+  dirty = true;
+};
 $('reset').onclick = () => { yaw = -.37; pitch = .88; zoom = 1; $('orbit').click(); };
 let pointer;
 canvas.onpointerdown = event => {
@@ -326,7 +455,7 @@ canvas.onkeydown = event => {
 };
 new ResizeObserver(() => { dirty = true; }).observe(canvas);
 buildTerrain();
-loadTerrain().catch(() => { $('terrainStatus').textContent = 'GPX-based terrain approximation'; });
+loadTerrain().catch(updateTerrainStatus);
 requestAnimationFrame(tick);
 const contextPanel = document.querySelector('.context');
 contextPanel.addEventListener('toggle', async () => {
