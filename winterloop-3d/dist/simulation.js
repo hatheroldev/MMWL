@@ -5,6 +5,8 @@ const canvas = $('terrain');
 const ctx = canvas.getContext('2d');
 const profile = $('profile');
 const profileCtx = profile.getContext('2d');
+const speedProfile = $('speedProfile');
+const speedCtx = speedProfile.getContext('2d');
 const radians = Math.PI / 180;
 const center = [47.668, 12.469];
 const metersLat = 111195;
@@ -24,7 +26,44 @@ const heights = route.map(point => point[2]);
 const low = Math.min(...heights);
 const high = Math.max(...heights);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-$('gpxStats').textContent = (length / 1000).toFixed(2) + ' km per GPX loop · ' + Math.round(low) + '–' + Math.round(high) + ' m';
+$('gpxStats').textContent = Math.round(low) + '–' + Math.round(high) + ' m · ' + (length / 1000).toFixed(2) + ' km';
+const gradeBands = [
+  {lessThan: -12, grade: 'Below −12%', factor: .68},
+  {lessThan: -7, grade: '−12% to < −7%', factor: .84},
+  {lessThan: -2, grade: '−7% to < −2%', factor: 1.08},
+  {lessThan: 2, grade: '−2% to < +2%', factor: 1},
+  {lessThan: 5, grade: '+2% to < +5%', factor: .93},
+  {lessThan: 9, grade: '+5% to < +9%', factor: .80},
+  {lessThan: 13, grade: '+9% to < +13%', factor: .68},
+  {lessThan: Infinity, grade: '+13% and above', factor: .57},
+];
+
+function routePointAt(distance) {
+  const match = cumulative.findIndex((value, i) => i > 0 && value >= distance);
+  const index = match < 1 ? route.length - 1 : match;
+  const blend = (distance - cumulative[index - 1]) / (cumulative[index] - cumulative[index - 1] || 1);
+  return route[index - 1].map((value, axis) => value + (route[index][axis] - value) * blend);
+}
+
+// Distance divided by a relative speed gives a time weight. Scaling their sum
+// to the moving budget preserves lap duration while changing local speed.
+const segmentCount = Math.ceil(length / 20);
+let totalTimeWeight = 0;
+const speedSegments = Array.from({length: segmentCount}, (_, i) => {
+  const start = length * i / segmentCount;
+  const end = length * (i + 1) / segmentCount;
+  const middle = (start + end) / 2;
+  const left = Math.max(0, middle - 35), right = Math.min(length, middle + 35);
+  const grade = 100 * (routePointAt(right)[2] - routePointAt(left)[2]) / (right - left);
+  const factor = gradeBands.find(band => grade < band.lessThan).factor;
+  const startWeight = totalTimeWeight;
+  totalTimeWeight += (end - start) / factor;
+  return {start, end, grade, factor, startWeight, endWeight: totalTimeWeight};
+});
+const minFactor = Math.min(...speedSegments.map(segment => segment.factor));
+const maxFactor = Math.max(...speedSegments.map(segment => segment.factor));
+const kmh = (factor, moving) => factor * totalTimeWeight / moving * 3.6;
+const speedText = speed => speed.toFixed(1) + ' km/h';
 const span = 1800;
 const gridSize = 72;
 let terrainHeight = (x, z) => {
@@ -196,13 +235,12 @@ function currentPosition() {
   const moving = (raceSeconds - stop * (lapCount - 1)) / lapCount;
   const lap = Math.min(lapCount - 1, Math.floor(elapsed / (moving + stop)));
   const lapTime = elapsed - lap * (moving + stop);
-  const fraction = clamp(lapTime / moving, 0, 1);
-  const distance = fraction * length;
-  let index = cumulative.findIndex((value, i) => i > 0 && value >= distance);
-  if (index < 1) index = route.length - 1;
-  const blend = (distance - cumulative[index - 1]) / (cumulative[index] - cumulative[index - 1] || 1);
-  const p = route[index - 1].map((value, axis) => value + (route[index][axis] - value) * blend);
-  return {lap, fraction, moving, stopping: lap < lapCount - 1 && lapTime >= moving, p};
+  const timeWeight = clamp(lapTime / moving, 0, 1) * totalTimeWeight;
+  const segment = speedSegments.find(part => timeWeight < part.endWeight) ?? speedSegments.at(-1);
+  const distance = lapTime >= moving ? length : segment.start + (timeWeight - segment.startWeight) * segment.factor;
+  const stopping = lap < lapCount - 1 && lapTime >= moving;
+  const speed = stopping || elapsed >= raceSeconds ? 0 : kmh(segment.factor, moving);
+  return {lap, fraction: distance / length, moving, stopping, speed, grade: segment.grade, p: routePointAt(distance)};
 }
 
 function drawTerrain(position) {
@@ -346,24 +384,37 @@ function drawBuildings(project, width, height) {
   }
 }
 
-function drawProfile(fraction) {
-  const [w, h] = resize(profile, profileCtx);
+function drawProfile(chart, context, fraction, trace) {
+  const [w, h] = resize(chart, context);
   if (!w || !h) return;
-  const y = ele => h - 9 - (ele - low) / (high - low) * (h - 19);
-  profileCtx.clearRect(0, 0, w, h);
-  profileCtx.beginPath();
-  route.forEach((point, i) => profileCtx.lineTo(3 + cumulative[i] / length * (w - 6), y(point[2])));
-  profileCtx.strokeStyle = '#b7d3e2';
-  profileCtx.lineWidth = 2;
-  profileCtx.stroke();
-  const x = 3 + fraction * (w - 6);
-  profileCtx.fillStyle = '#ffad6e';
-  profileCtx.fillRect(x - 1, 2, 2, h - 4);
+  const x = distance => 3 + distance / length * (w - 6);
+  const y = normalized => h - 9 - normalized * (h - 19);
+  context.clearRect(0, 0, w, h);
+  context.beginPath();
+  trace((distance, normalized) => context.lineTo(x(distance), y(normalized)));
+  context.strokeStyle = '#b7d3e2';
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = '#ffad6e';
+  context.fillRect(x(fraction * length) - 1, 2, 2, h - 4);
+}
+
+let shownMoving;
+function updatePaceModel(moving) {
+  if (shownMoving === moving) return;
+  shownMoving = moving;
+  $('speedStats').textContent = kmh(minFactor, moving).toFixed(1) + '–' + speedText(kmh(maxFactor, moving)) + ' · 1 loop';
+  $('gradeBands').replaceChildren(...gradeBands.map(({grade, factor}) => {
+    const row = document.createElement('tr');
+    row.insertCell().textContent = grade;
+    row.insertCell().textContent = speedText(kmh(factor, moving));
+    return row;
+  }));
 }
 
 function render() {
   const position = currentPosition();
-  const {lap, fraction, moving, stopping, p} = position;
+  const {lap, fraction, moving, stopping, speed, grade, p} = position;
   $('lap').textContent = elapsed >= raceSeconds ? '10 loops complete' :
     stopping ? 'Basecamp · after loop ' + (lap + 1) : 'Loop ' + (lap + 1) + ' of 10';
   $('clock').textContent = new Date((9 * 3600 + Math.floor(elapsed)) * 1000).toISOString().slice(11, 19);
@@ -374,13 +425,25 @@ function render() {
   const pace = Math.round(moving / 7.5);
   $('restVal').textContent = $('rest').value + ' min';
   $('pace').textContent = Math.floor(pace / 60) + ':' + String(pace % 60).padStart(2, '0') + ' min/km moving pace at official distance';
-  drawProfile(fraction);
+  $('runnerSpeed').textContent = speedText(speed);
+  $('runnerSpeed').title = speed ? 'Grade ' + (grade > 0 ? '+' : '') + grade.toFixed(1) + '%' : '';
+  updatePaceModel(moving);
+  drawProfile(profile, profileCtx, fraction, plot => {
+    route.forEach((point, i) => plot(cumulative[i], (point[2] - low) / (high - low || 1)));
+  });
+  drawProfile(speedProfile, speedCtx, fraction, plot => {
+    for (const {start, end, factor} of speedSegments) {
+      const normalized = (factor - minFactor) / (maxFactor - minFactor || 1);
+      plot(start, normalized);
+      plot(end, normalized);
+    }
+  });
   drawTerrain(position);
 }
 
 function tick(timestamp) {
   if (playing) {
-    elapsed = Math.min(raceSeconds, elapsed + Math.min(.25, (timestamp - previousFrame) / 1000) * Number($('speed').value));
+    elapsed = Math.min(raceSeconds, elapsed + Math.max(0, (timestamp - previousFrame) / 1000) * Number($('speed').value));
     if (elapsed === raceSeconds) {
       playing = false;
       $('play').textContent = 'Replay';
@@ -394,6 +457,7 @@ function tick(timestamp) {
 $('play').onclick = () => {
   if (elapsed >= raceSeconds) elapsed = 0;
   playing = !playing;
+  if (playing) previousFrame = performance.now();
   $('play').textContent = playing ? 'Pause' : 'Play';
   dirty = true;
 };

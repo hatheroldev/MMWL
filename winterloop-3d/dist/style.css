@@ -5,3 +5,5 @@
 @media(min-width:761px){.scene{position:sticky;top:0;height:calc(100vh - 68px);min-height:480px}}
 
 .map-credit{position:absolute;right:9px;bottom:5px;font-size:.73rem;background:#142938e8;padding:3px 6px;border-radius:4px}.legend{bottom:25px}.layers{bottom:63px}@media(max-width:500px){.layers{bottom:66px}}
+
+.profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.profiles .readout{font-size:.87rem;flex-wrap:wrap;gap:3px 6px;margin-bottom:5px}.profiles canvas{width:100%;height:84px;display:block}.profiles .reading{font-size:.74rem;line-height:1.35}.pace-model{font-size:.84rem;margin-top:12px;color:var(--muted)}.pace-model summary{color:#c4e6f4;cursor:pointer}.pace-model p{line-height:1.45}.pace-model table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.pace-model th,.pace-model td{padding:5px 0;text-align:left;border-bottom:1px solid var(--line)}.pace-model th:last-child,.pace-model td:last-child{text-align:right}
