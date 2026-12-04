@@ -13,7 +13,7 @@
 
 .map-credit{position:absolute;right:9px;bottom:5px;font-size:.73rem;background:#142938e8;padding:3px 6px;border-radius:4px}.legend{bottom:25px}.layers{bottom:63px}@media(max-width:500px){.layers{bottom:66px}}
 
-.profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.profiles .readout{font-size:.87rem;flex-wrap:wrap;gap:3px 6px;margin-bottom:5px}.profiles canvas{width:100%;height:84px;display:block}.profiles .reading{font-size:.74rem;line-height:1.35}.pace-model{font-size:.84rem;margin-top:12px;color:var(--muted)}.pace-model summary{color:#c4e6f4;cursor:pointer}.pace-model p{line-height:1.45}.pace-model table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.pace-model th,.pace-model td{padding:5px 0;text-align:left;border-bottom:1px solid var(--line)}.pace-model th:last-child,.pace-model td:last-child{text-align:right}
+.profiles{display:grid;gap:14px}.profiles .readout{font-size:.87rem;flex-wrap:wrap;gap:3px 6px;margin-bottom:5px}.profiles canvas{width:100%;height:84px;display:block}.profiles .reading{font-size:.74rem;line-height:1.35}.pace-model{font-size:.84rem;margin-top:12px;color:var(--muted)}.pace-model summary{color:#c4e6f4;cursor:pointer}.pace-model p{line-height:1.45}.pace-model table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.pace-model th,.pace-model td{padding:5px 0;text-align:left;border-bottom:1px solid var(--line)}.pace-model th:last-child,.pace-model td:last-child{text-align:right}
 
 </style>
 </head>
@@ -49,14 +49,14 @@
 <div><div class="readout"><strong>Elevation</strong><span id="elevation"></span></div>
 <canvas id="profile" aria-label="GPX elevation by distance for one loop"></canvas>
 <div class="reading" id="gpxStats"></div></div>
-<div><div class="readout"><strong>Speed</strong><span id="runnerSpeed"></span></div>
-<canvas id="speedProfile" aria-label="Modeled speed by distance for one loop"></canvas>
-<div class="reading" id="speedStats"></div></div>
+<div><div class="readout"><strong>Pace</strong><span id="runnerPace"></span></div>
+<canvas id="paceProfile" aria-label="Modeled pace in minutes per kilometer by distance for one loop"></canvas>
+<div class="reading" id="paceStats"></div></div>
 </div>
 <details class="pace-model">
 <summary>Snow pacing by grade</summary>
-<p>Grade is averaged over about 70 m. Gentle descents are slightly faster. Steeper descents slow down for footing. The model scales these speeds to fit your moving time after Basecamp stops.</p>
-<table><thead><tr><th scope="col">Grade</th><th scope="col">Modeled speed</th></tr></thead><tbody id="gradeBands"></tbody></table>
+<p>Grade is averaged over about 70 m. Gentle descents are slightly faster. Steeper descents slow down for footing. The model scales these paces to fit your moving time after Basecamp stops.</p>
+<table><thead><tr><th scope="col">Grade</th><th scope="col">Modeled pace</th></tr></thead><tbody id="gradeBands"></tbody></table>
 </details>
 </div>
 <details class="context"><summary>Course map &amp; winter photo</summary><canvas id="street" width="340" height="218" aria-label="OpenStreetMap with the GPX route"></canvas><figure><img loading="lazy" src="https://mountainman.de/winterloop/img/staffel.jpg" alt="Winterloop runners on the snowy course"><figcaption>Winter course photo · MOUNTAINMAN</figcaption></figure></details><div class="map"><a id="osm" href="https://www.openstreetmap.org/#map=15/47.668/12.469" target="_blank" rel="noopener">OpenStreetMap course area</a><a href="https://mountainman.de/winterloop/" target="_blank" rel="noopener">Official event &amp; winter photos</a></div>
@@ -77,8 +77,8 @@ const canvas = $('terrain');
 const ctx = canvas.getContext('2d');
 const profile = $('profile');
 const profileCtx = profile.getContext('2d');
-const speedProfile = $('speedProfile');
-const speedCtx = speedProfile.getContext('2d');
+const paceProfile = $('paceProfile');
+const paceCtx = paceProfile.getContext('2d');
 const radians = Math.PI / 180;
 const center = [47.668, 12.469];
 const metersLat = 111195;
@@ -135,7 +135,11 @@ const speedSegments = Array.from({length: segmentCount}, (_, i) => {
 const minFactor = Math.min(...speedSegments.map(segment => segment.factor));
 const maxFactor = Math.max(...speedSegments.map(segment => segment.factor));
 const kmh = (factor, moving) => factor * totalTimeWeight / moving * 3.6;
-const speedText = speed => speed.toFixed(1) + ' km/h';
+const paceSeconds = speed => 3600 / speed;
+function formatPace(secondsPerKm) {
+  const seconds = Math.round(secondsPerKm);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 const span = 1800;
 const gridSize = 72;
 let terrainHeight = (x, z) => {
@@ -475,11 +479,12 @@ let shownMoving;
 function updatePaceModel(moving) {
   if (shownMoving === moving) return;
   shownMoving = moving;
-  $('speedStats').textContent = kmh(minFactor, moving).toFixed(1) + '–' + speedText(kmh(maxFactor, moving)) + ' · 1 loop';
+  $('paceStats').textContent = formatPace(paceSeconds(kmh(maxFactor, moving))) + '–' +
+    formatPace(paceSeconds(kmh(minFactor, moving))) + ' min/km · 1 loop';
   $('gradeBands').replaceChildren(...gradeBands.map(({grade, factor}) => {
     const row = document.createElement('tr');
     row.insertCell().textContent = grade;
-    row.insertCell().textContent = speedText(kmh(factor, moving));
+    row.insertCell().textContent = formatPace(paceSeconds(kmh(factor, moving))) + ' min/km';
     return row;
   }));
 }
@@ -494,18 +499,19 @@ function render() {
   $('elevation').textContent = Math.round(p[2]) + ' m';
   $('progress').value = Math.floor(elapsed);
   $('progress').setAttribute('aria-valuetext', $('lap').textContent + ' at ' + $('clock').textContent);
-  const pace = Math.round(moving / 7.5);
   $('restVal').textContent = $('rest').value + ' min';
-  $('pace').textContent = Math.floor(pace / 60) + ':' + String(pace % 60).padStart(2, '0') + ' min/km moving pace at official distance';
-  $('runnerSpeed').textContent = speedText(speed);
-  $('runnerSpeed').title = speed ? 'Grade ' + (grade > 0 ? '+' : '') + grade.toFixed(1) + '%' : '';
+  $('pace').textContent = formatPace(moving / 7.5) + ' min/km moving pace at official distance';
+  $('runnerPace').textContent = speed ? formatPace(paceSeconds(speed)) + ' min/km' : '—';
+  $('runnerPace').title = speed ? 'Grade ' + (grade > 0 ? '+' : '') + grade.toFixed(1) + '%' : '';
   updatePaceModel(moving);
   drawProfile(profile, profileCtx, fraction, plot => {
     route.forEach((point, i) => plot(cumulative[i], (point[2] - low) / (high - low || 1)));
   });
-  drawProfile(speedProfile, speedCtx, fraction, plot => {
+  drawProfile(paceProfile, paceCtx, fraction, plot => {
+    const fastest = paceSeconds(kmh(maxFactor, moving));
+    const slowest = paceSeconds(kmh(minFactor, moving));
     for (const {start, end, factor} of speedSegments) {
-      const normalized = (factor - minFactor) / (maxFactor - minFactor || 1);
+      const normalized = (paceSeconds(kmh(factor, moving)) - fastest) / (slowest - fastest || 1);
       plot(start, normalized);
       plot(end, normalized);
     }

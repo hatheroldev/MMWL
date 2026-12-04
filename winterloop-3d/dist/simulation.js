@@ -5,8 +5,8 @@ const canvas = $('terrain');
 const ctx = canvas.getContext('2d');
 const profile = $('profile');
 const profileCtx = profile.getContext('2d');
-const speedProfile = $('speedProfile');
-const speedCtx = speedProfile.getContext('2d');
+const paceProfile = $('paceProfile');
+const paceCtx = paceProfile.getContext('2d');
 const radians = Math.PI / 180;
 const center = [47.668, 12.469];
 const metersLat = 111195;
@@ -63,7 +63,11 @@ const speedSegments = Array.from({length: segmentCount}, (_, i) => {
 const minFactor = Math.min(...speedSegments.map(segment => segment.factor));
 const maxFactor = Math.max(...speedSegments.map(segment => segment.factor));
 const kmh = (factor, moving) => factor * totalTimeWeight / moving * 3.6;
-const speedText = speed => speed.toFixed(1) + ' km/h';
+const paceSeconds = speed => 3600 / speed;
+function formatPace(secondsPerKm) {
+  const seconds = Math.round(secondsPerKm);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 const span = 1800;
 const gridSize = 72;
 let terrainHeight = (x, z) => {
@@ -403,11 +407,12 @@ let shownMoving;
 function updatePaceModel(moving) {
   if (shownMoving === moving) return;
   shownMoving = moving;
-  $('speedStats').textContent = kmh(minFactor, moving).toFixed(1) + '–' + speedText(kmh(maxFactor, moving)) + ' · 1 loop';
+  $('paceStats').textContent = formatPace(paceSeconds(kmh(maxFactor, moving))) + '–' +
+    formatPace(paceSeconds(kmh(minFactor, moving))) + ' min/km · 1 loop';
   $('gradeBands').replaceChildren(...gradeBands.map(({grade, factor}) => {
     const row = document.createElement('tr');
     row.insertCell().textContent = grade;
-    row.insertCell().textContent = speedText(kmh(factor, moving));
+    row.insertCell().textContent = formatPace(paceSeconds(kmh(factor, moving))) + ' min/km';
     return row;
   }));
 }
@@ -422,18 +427,19 @@ function render() {
   $('elevation').textContent = Math.round(p[2]) + ' m';
   $('progress').value = Math.floor(elapsed);
   $('progress').setAttribute('aria-valuetext', $('lap').textContent + ' at ' + $('clock').textContent);
-  const pace = Math.round(moving / 7.5);
   $('restVal').textContent = $('rest').value + ' min';
-  $('pace').textContent = Math.floor(pace / 60) + ':' + String(pace % 60).padStart(2, '0') + ' min/km moving pace at official distance';
-  $('runnerSpeed').textContent = speedText(speed);
-  $('runnerSpeed').title = speed ? 'Grade ' + (grade > 0 ? '+' : '') + grade.toFixed(1) + '%' : '';
+  $('pace').textContent = formatPace(moving / 7.5) + ' min/km moving pace at official distance';
+  $('runnerPace').textContent = speed ? formatPace(paceSeconds(speed)) + ' min/km' : '—';
+  $('runnerPace').title = speed ? 'Grade ' + (grade > 0 ? '+' : '') + grade.toFixed(1) + '%' : '';
   updatePaceModel(moving);
   drawProfile(profile, profileCtx, fraction, plot => {
     route.forEach((point, i) => plot(cumulative[i], (point[2] - low) / (high - low || 1)));
   });
-  drawProfile(speedProfile, speedCtx, fraction, plot => {
+  drawProfile(paceProfile, paceCtx, fraction, plot => {
+    const fastest = paceSeconds(kmh(maxFactor, moving));
+    const slowest = paceSeconds(kmh(minFactor, moving));
     for (const {start, end, factor} of speedSegments) {
-      const normalized = (factor - minFactor) / (maxFactor - minFactor || 1);
+      const normalized = (paceSeconds(kmh(factor, moving)) - fastest) / (slowest - fastest || 1);
       plot(start, normalized);
       plot(end, normalized);
     }
