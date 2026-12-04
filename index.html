@@ -6,6 +6,7 @@
 <title>Winterloop | 3D Route Preview</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="track.js"></script>
+<script defer src="osm.js"></script>
 <script defer src="simulation.js"></script>
 </head>
 <body>
@@ -16,9 +17,10 @@
 <div class="intro"><p>12H EXTREM</p><h1>Winterloop<br>route preview</h1><div id="terrainStatus" role="status">Loading terrain…</div></div>
 <div class="layers" aria-label="Map controls">
 <button id="orbit" aria-pressed="true">Overview</button><button id="follow" aria-pressed="false">Follow</button>
-<button id="night" aria-pressed="false">Night</button><button id="reset">Reset camera</button>
+<button id="night" aria-pressed="false">Night</button><button id="ground" aria-pressed="false">Map ground</button><button id="buildings" aria-pressed="true">3D buildings</button><button id="reset">Reset camera</button>
 </div>
 <div class="legend"><span></span> GPX route <b>·</b> Drag to orbit <b>·</b> Scroll to zoom</div>
+<a class="map-credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
 <div class="compass" id="compass" aria-hidden="true">▲<small>N</small></div>
 </section>
 <aside>
@@ -42,7 +44,7 @@
 <details class="context"><summary>Course map &amp; winter photo</summary><canvas id="street" width="340" height="218" aria-label="OpenStreetMap with the GPX route"></canvas><figure><img loading="lazy" src="https://mountainman.de/winterloop/img/staffel.jpg" alt="Winterloop runners on the snowy course"><figcaption>Winter course photo · MOUNTAINMAN</figcaption></figure></details><div class="map"><a id="osm" href="https://www.openstreetmap.org/#map=15/47.668/12.469" target="_blank" rel="noopener">OpenStreetMap course area</a><a href="https://mountainman.de/winterloop/" target="_blank" rel="noopener">Official event &amp; winter photos</a></div>
 </aside>
 </main>
-<footer>Snow cover and night lighting are simulated. <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Elevation attribution</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></footer>
+<footer>Snow cover, night lighting, and untagged building heights are simulated. <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Elevation attribution</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></footer>
 </body></html>
 
 
