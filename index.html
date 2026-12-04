@@ -31,15 +31,25 @@
 <div class="readout"><strong id="lap">Loop 1 of 10</strong><span id="clock">09:00:00</span></div>
 <label for="progress">Race progress <span id="distance"></span></label>
 <input id="progress" type="range" min="0" max="43200" value="0" step="1">
-<div class="playback"><button id="play">Play</button><label for="speed" class="sr">Playback speed</label><select id="speed"><option value="30">30× speed</option><option selected value="120">120× speed</option><option value="360">360× speed</option></select></div>
+<div class="playback"><button id="play">Play</button><label for="speed" class="sr">Playback speed</label><select id="speed"><option value="1">1× real time</option><option value="30">30× speed</option><option selected value="120">120× speed</option><option value="360">360× speed</option></select></div>
 <label for="rest">Basecamp stop between loops <span id="restVal">0 min</span></label>
 <input id="rest" type="range" min="0" max="20" value="0">
 <div id="pace"></div>
 </div>
 <div class="panel">
-<div class="readout"><strong>GPX elevation</strong><span id="elevation"></span></div>
-<canvas id="profile" aria-label="Elevation profile for one loop"></canvas>
-<div class="reading" id="gpxStats"></div>
+<div class="profiles">
+<div><div class="readout"><strong>Elevation</strong><span id="elevation"></span></div>
+<canvas id="profile" aria-label="GPX elevation by distance for one loop"></canvas>
+<div class="reading" id="gpxStats"></div></div>
+<div><div class="readout"><strong>Speed</strong><span id="runnerSpeed"></span></div>
+<canvas id="speedProfile" aria-label="Modeled speed by distance for one loop"></canvas>
+<div class="reading" id="speedStats"></div></div>
+</div>
+<details class="pace-model">
+<summary>Snow pacing by grade</summary>
+<p>Grade is averaged over about 70 m. Gentle descents are slightly faster. Steeper descents slow down for footing. The model scales these speeds to fit your moving time after Basecamp stops.</p>
+<table><thead><tr><th scope="col">Grade</th><th scope="col">Modeled speed</th></tr></thead><tbody id="gradeBands"></tbody></table>
+</details>
 </div>
 <details class="context"><summary>Course map &amp; winter photo</summary><canvas id="street" width="340" height="218" aria-label="OpenStreetMap with the GPX route"></canvas><figure><img loading="lazy" src="https://mountainman.de/winterloop/img/staffel.jpg" alt="Winterloop runners on the snowy course"><figcaption>Winter course photo · MOUNTAINMAN</figcaption></figure></details><div class="map"><a id="osm" href="https://www.openstreetmap.org/#map=15/47.668/12.469" target="_blank" rel="noopener">OpenStreetMap course area</a><a href="https://mountainman.de/winterloop/" target="_blank" rel="noopener">Official event &amp; winter photos</a></div>
 </aside>
