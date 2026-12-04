@@ -232,7 +232,7 @@ function drawTerrain(position) {
   const [originX, originY] = project([focusX, focusZ, focusHeight]);
   const [northX, northY] = project([focusX, focusZ - 100, focusHeight]);
   const northAngle = Math.atan2(northX - originX, originY - northY) / radians;
-  $('northArrow').style.transform = 'rotate(' + northAngle + 'deg)';
+  $('compass').style.transform = 'rotate(' + northAngle + 'deg)';
   const projected = terrain.map(row => row.map(project));
   const faces = [];
   for (let r = 0; r < gridSize; r++) {
