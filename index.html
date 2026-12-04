@@ -41,14 +41,14 @@
 <div><div class="readout"><strong>Elevation</strong><span id="elevation"></span></div>
 <canvas id="profile" aria-label="GPX elevation by distance for one loop"></canvas>
 <div class="reading" id="gpxStats"></div></div>
-<div><div class="readout"><strong>Speed</strong><span id="runnerSpeed"></span></div>
-<canvas id="speedProfile" aria-label="Modeled speed by distance for one loop"></canvas>
-<div class="reading" id="speedStats"></div></div>
+<div><div class="readout"><strong>Pace</strong><span id="runnerPace"></span></div>
+<canvas id="paceProfile" aria-label="Modeled pace in minutes per kilometer by distance for one loop"></canvas>
+<div class="reading" id="paceStats"></div></div>
 </div>
 <details class="pace-model">
 <summary>Snow pacing by grade</summary>
-<p>Grade is averaged over about 70 m. Gentle descents are slightly faster. Steeper descents slow down for footing. The model scales these speeds to fit your moving time after Basecamp stops.</p>
-<table><thead><tr><th scope="col">Grade</th><th scope="col">Modeled speed</th></tr></thead><tbody id="gradeBands"></tbody></table>
+<p>Grade is averaged over about 70 m. Gentle descents are slightly faster. Steeper descents slow down for footing. The model scales these paces to fit your moving time after Basecamp stops.</p>
+<table><thead><tr><th scope="col">Grade</th><th scope="col">Modeled pace</th></tr></thead><tbody id="gradeBands"></tbody></table>
 </details>
 </div>
 <details class="context"><summary>Course map &amp; winter photo</summary><canvas id="street" width="340" height="218" aria-label="OpenStreetMap with the GPX route"></canvas><figure><img loading="lazy" src="https://mountainman.de/winterloop/img/staffel.jpg" alt="Winterloop runners on the snowy course"><figcaption>Winter course photo · MOUNTAINMAN</figcaption></figure></details><div class="map"><a id="osm" href="https://www.openstreetmap.org/#map=15/47.668/12.469" target="_blank" rel="noopener">OpenStreetMap course area</a><a href="https://mountainman.de/winterloop/" target="_blank" rel="noopener">Official event &amp; winter photos</a></div>
