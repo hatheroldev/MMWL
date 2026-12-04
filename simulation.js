@@ -228,7 +228,11 @@ function drawTerrain(position) {
     const up = (height - focusHeight) * 1.35;
     return [w / 2 + side * scale, h * .55 + (forward * rise - up * tilt) * scale, forward * tilt + up * rise];
   };
-  $('compass').style.transform = 'rotate(' + (-yaw / radians) + 'deg)';
+  // Compare two equal-elevation points so the needle reflects the camera projection.
+  const [originX, originY] = project([focusX, focusZ, focusHeight]);
+  const [northX, northY] = project([focusX, focusZ - 100, focusHeight]);
+  const northAngle = Math.atan2(northX - originX, originY - northY) / radians;
+  $('northArrow').style.transform = 'rotate(' + northAngle + 'deg)';
   const projected = terrain.map(row => row.map(project));
   const faces = [];
   for (let r = 0; r < gridSize; r++) {
